@@ -1,7 +1,8 @@
-import { describe, it, expect, beforeAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { execSync } from "child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
+import * as os from "node:os";
 import { fileURLToPath } from "url";
 import { dirname } from "path";
 
@@ -10,17 +11,18 @@ const __dirname = dirname(__filename);
 const cliPath = path.resolve(__dirname, "../../dist/cli.js");
 
 describe("CLI E2E Tests", () => {
-  const testDir = path.join(__dirname, "../../../test-cli-e2e");
-  const contractPath = path.join(testDir, "contract.yaml");
-  const evalPath = path.join(testDir, "eval.json");
-  const signalsPath = path.join(testDir, "signals.json");
-  const approvalPath = path.join(testDir, "approval.json");
+  let testDir: string;
+  let contractPath: string;
+  let evalPath: string;
+  let signalsPath: string;
+  let approvalPath: string;
 
   beforeAll(() => {
-    // Create test directory
-    if (!fs.existsSync(testDir)) {
-      fs.mkdirSync(testDir, { recursive: true });
-    }
+    testDir = fs.mkdtempSync(path.join(os.tmpdir(), "geval-cli-e2e-"));
+    contractPath = path.join(testDir, "contract.yaml");
+    evalPath = path.join(testDir, "eval.json");
+    signalsPath = path.join(testDir, "signals.json");
+    approvalPath = path.join(testDir, "approval.json");
 
     // Create test contract (policy-based)
     const contractYaml = `version: 1
@@ -86,6 +88,12 @@ sources:
       ],
     };
     fs.writeFileSync(signalsPath, JSON.stringify(signals, null, 2));
+  });
+
+  afterAll(() => {
+    if (testDir && fs.existsSync(testDir)) {
+      fs.rmSync(testDir, { recursive: true, force: true });
+    }
   });
 
   it("should validate a contract", () => {

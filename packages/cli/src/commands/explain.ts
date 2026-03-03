@@ -5,6 +5,7 @@ import {
   parseContract,
   parseContractFromYaml,
   evaluate,
+  compareValues,
   parseEvalResult,
   parseEvalFile,
   detectFileType,
@@ -14,6 +15,8 @@ import {
   type BaselineData,
   type EvalContract,
   type Signal,
+  type MetricValue,
+  type PolicyCondition,
   parseWithAdapter,
 } from "@geval-labs/core";
 
@@ -325,21 +328,39 @@ function printExplanation(
       const globalRules = contract.policy.rules || [];
       const envRules = envPolicy?.rules || [];
       const allRules = [...globalRules, ...envRules];
+      const ruleMatches = allRules.map((rule) =>
+        evaluatePolicyConditionForExplain(rule.when, evalResults, signals, baselines)
+      );
+      const firstMatchedRuleIndex = ruleMatches.findIndex((matched) => matched);
 
       if (allRules.length > 0) {
         console.log(`  Policy Rules (${allRules.length}):`);
+        if (firstMatchedRuleIndex === -1) {
+          console.log("    No rules matched; default action applies.");
+          console.log("");
+        }
+
         for (let i = 0; i < allRules.length; i++) {
           const rule = allRules[i]!;
-          const isMatched = decision.status !== "PASS" || i === 0; // Simplified check
+          const isMatched = i === firstMatchedRuleIndex;
+          const matchedButSkipped = !isMatched && ruleMatches[i];
 
-          const status =
-            isMatched && decision.status !== "PASS"
-              ? useColor
-                ? pc.red("✗ MATCHED")
-                : "✗ MATCHED"
-              : useColor
-                ? pc.gray("○ NOT MATCHED")
-                : "○ NOT MATCHED";
+          let status: string;
+          if (isMatched) {
+            if (rule.then.action === "pass") {
+              status = useColor ? pc.green("✓ MATCHED") : "✓ MATCHED";
+            } else if (rule.then.action === "block") {
+              status = useColor ? pc.red("✗ MATCHED") : "✗ MATCHED";
+            } else {
+              status = useColor ? pc.yellow("⚠ MATCHED") : "⚠ MATCHED";
+            }
+          } else if (matchedButSkipped) {
+            status = useColor
+              ? pc.gray("◌ MATCHED (SKIPPED: earlier rule won)")
+              : "◌ MATCHED (SKIPPED: earlier rule won)";
+          } else {
+            status = useColor ? pc.gray("○ NOT MATCHED") : "○ NOT MATCHED";
+          }
 
           console.log(`    ${status} Rule ${i + 1}:`);
 
@@ -432,6 +453,148 @@ function printExplanation(
       }
     }
   }
+}
+
+function evaluatePolicyConditionForExplain(
+  condition: PolicyCondition,
+  evalResults: NormalizedEvalResult[],
+  signals: Signal[],
+  baselines: Record<string, BaselineData>
+): boolean {
+  if (!condition || typeof condition !== "object") {
+    return false;
+  }
+
+  if ("eval" in condition) {
+    return evaluateEvalConditionForExplain(condition.eval, evalResults, baselines);
+  }
+
+  if ("signal" in condition) {
+    return evaluateSignalConditionForExplain(condition.signal, signals);
+  }
+
+  return false;
+}
+
+function evaluateEvalConditionForExplain(
+  condition: {
+    metric: string;
+    operator: string;
+    baseline: string;
+    threshold?: number;
+    maxDelta?: number;
+  },
+  evalResults: NormalizedEvalResult[],
+  baselines: Record<string, BaselineData>
+): boolean {
+  for (const result of evalResults) {
+    const metricValue = result.metrics[condition.metric];
+    if (metricValue === undefined) {
+      continue;
+    }
+
+    if (condition.baseline === "fixed") {
+      if (condition.threshold === undefined) {
+        return false;
+      }
+      return compareValues(metricValue, condition.operator, condition.threshold);
+    }
+
+    const baseline = baselines[result.evalName];
+    if (!baseline) {
+      return false;
+    }
+
+    const baselineValue = baseline.metrics[condition.metric];
+    if (baselineValue === undefined) {
+      return false;
+    }
+
+    const delta = computeDelta(metricValue, baselineValue);
+    if (condition.maxDelta !== undefined && delta !== undefined) {
+      if (Math.abs(delta) <= condition.maxDelta) {
+        return true;
+      }
+      return compareValues(metricValue, condition.operator, baselineValue);
+    }
+
+    return compareValues(metricValue, condition.operator, baselineValue);
+  }
+
+  return false;
+}
+
+function evaluateSignalConditionForExplain(
+  condition: {
+    type?: string;
+    name?: string;
+    field?: string;
+    operator?: string;
+    value?: unknown;
+  },
+  signals: Signal[]
+): boolean {
+  let filtered = signals;
+  if (condition.type) {
+    filtered = filtered.filter((signal) => signal.type === condition.type);
+  }
+  if (condition.name) {
+    filtered = filtered.filter((signal) => signal.name === condition.name);
+  }
+  if (filtered.length === 0) {
+    return false;
+  }
+
+  if (!condition.operator || condition.value === undefined) {
+    return true;
+  }
+
+  for (const signal of filtered) {
+    let signalValue: unknown = signal.value;
+    if (condition.field) {
+      if (
+        typeof signal.value === "object" &&
+        signal.value !== null &&
+        condition.field in signal.value
+      ) {
+        signalValue = (signal.value as Record<string, unknown>)[condition.field];
+      } else if (signal.metadata?.[condition.field]) {
+        signalValue = signal.metadata[condition.field];
+      } else {
+        continue;
+      }
+    }
+
+    if (
+      compareValues(
+        normalizeComparable(signalValue),
+        condition.operator,
+        normalizeComparable(condition.value)
+      )
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+function normalizeComparable(value: unknown): string | number | boolean {
+  if (
+    typeof value === "string" ||
+    typeof value === "number" ||
+    typeof value === "boolean"
+  ) {
+    return value;
+  }
+  return String(value);
+}
+
+function computeDelta(actual: MetricValue, baseline: MetricValue): number | undefined {
+  if (typeof actual === "number" && typeof baseline === "number") {
+    return actual - baseline;
+  }
+  return undefined;
 }
 
 /**

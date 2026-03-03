@@ -418,6 +418,12 @@ geval reject --reason <reason> [options]
 geval reject --reason "Customer risk too high" --by "bob"
 ```
 
+Both `geval-approval.json` and `geval-rejection.json` can be passed directly to:
+
+```bash
+geval check --contract contract.yaml --eval results.csv --signals geval-approval.json
+```
+
 ---
 
 ## Contract Reference

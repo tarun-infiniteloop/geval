@@ -69,6 +69,22 @@ describe("Contract Parsing", () => {
       expect(contract.sources?.csv).toBeDefined();
       expect(contract.sources?.csv?.metrics).toHaveLength(1);
     });
+
+    it("throws on invalid policy contract data", () => {
+      const invalidPolicyContract = {
+        version: 1,
+        name: "bad-policy-contract",
+        policy: {
+          rules: [
+            {
+              then: { action: "block" },
+            },
+          ],
+        },
+      };
+
+      expect(() => parseContract(invalidPolicyContract)).toThrow();
+    });
   });
 
   describe("parseContractFromYaml", () => {

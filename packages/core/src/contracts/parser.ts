@@ -1,6 +1,7 @@
 import YAML from "yaml";
 import { EvalContractSchema, type EvalContract } from "../types/index.js";
 import { ContractValidationError } from "./validator.js";
+import { PolicySchema } from "./policy.js";
 
 /**
  * Parse an eval contract from a JavaScript object.
@@ -22,6 +23,25 @@ export function parseContract(data: unknown): EvalContract {
         code: issue.code,
       }))
     );
+  }
+
+  if (result.data.policy !== undefined) {
+    const policyResult = PolicySchema.safeParse(result.data.policy);
+    if (!policyResult.success) {
+      throw new ContractValidationError(
+        "Invalid policy format",
+        policyResult.error.issues.map((issue) => ({
+          path: issue.path.length > 0 ? `policy.${issue.path.join(".")}` : "policy",
+          message: issue.message,
+          code: issue.code,
+        }))
+      );
+    }
+
+    return {
+      ...result.data,
+      policy: policyResult.data,
+    };
   }
 
   return result.data;

@@ -164,6 +164,55 @@ sources:
       expect(decision.status).toBe("REQUIRES_APPROVAL");
     });
 
+    it("accepts approval/rejection artifacts as signals", () => {
+      const contractWithHumanReviewYaml = `
+version: 1
+name: human-review-contract
+environment: production
+
+policy:
+  rules:
+    - when:
+        signal:
+          type: human_review
+          field: decision
+          operator: "=="
+          value: "rejected"
+      then:
+        action: block
+        reason: "Human reviewer rejected"
+
+  environments:
+    production:
+      default: pass
+`;
+      const contract = parseContractFromYaml(contractWithHumanReviewYaml);
+
+      const evalResult = {
+        evalName: "quality-metrics",
+        runId: "run-1",
+        metrics: { accuracy: 0.95 },
+      };
+
+      const rejectionArtifact = {
+        decision: "rejected",
+        by: "alice",
+        reason: "Risk too high",
+        timestamp: "2026-03-03T00:00:00.000Z",
+      };
+
+      const { signals } = parseSignals(rejectionArtifact);
+      const decision = evaluate({
+        contract,
+        evalResults: [evalResult],
+        baselines: {},
+        signals,
+        environment: "production",
+      });
+
+      expect(decision.status).toBe("BLOCK");
+    });
+
     it("creates decision record with hashes", () => {
       const contract = parseContractFromYaml(contractYaml);
 

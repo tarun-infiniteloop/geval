@@ -59,6 +59,25 @@ describe("Signals", () => {
       const result = parseSignals(data);
       expect(result.signals[0]?.id).toBeDefined();
     });
+
+    it("parses human decision artifacts as human_review signals", () => {
+      const approvalArtifact = {
+        decision: "approved",
+        by: "alice",
+        reason: "Reviewed and approved",
+        timestamp: "2026-03-03T00:00:00.000Z",
+      };
+
+      const result = parseSignals(approvalArtifact);
+      expect(result.signals).toHaveLength(1);
+      expect(result.signals[0]?.type).toBe("human_review");
+      expect(result.signals[0]?.value).toEqual({
+        decision: "approved",
+        by: "alice",
+        reason: "Reviewed and approved",
+        timestamp: "2026-03-03T00:00:00.000Z",
+      });
+    });
   });
 
   describe("normalizeSignals", () => {

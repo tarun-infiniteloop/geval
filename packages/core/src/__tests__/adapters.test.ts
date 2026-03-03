@@ -114,6 +114,18 @@ describe("OpenEvalsAdapter", () => {
     expect(result.metrics.pass_rate).toBeCloseTo(0.9);
   });
 
+  it("parses OpenEvals summary with zero passed examples", () => {
+    const data = {
+      eval_name: "quality-eval",
+      eval_id: "eval-124",
+      summary: { passed: 0, total: 10, failed: 10, accuracy: 0 },
+    };
+
+    const result = adapter.parse(data);
+    expect(result.metrics.pass_rate).toBe(0);
+    expect(result.metrics.fail_rate).toBe(1);
+  });
+
   it("parses OpenEvals format with results", () => {
     const data = {
       dataset: "test-dataset",

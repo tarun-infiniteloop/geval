@@ -85,6 +85,10 @@ function evaluateCondition(
   signals: Signal[],
   baselines: Record<string, BaselineData>
 ): boolean {
+  if (!condition || typeof condition !== "object") {
+    return false;
+  }
+
   if ("eval" in condition) {
     return evaluateEvalCondition(condition.eval, evalResults, baselines);
   }
@@ -130,13 +134,15 @@ function evaluateEvalCondition(
     const baseline = baselines[result.evalName];
 
     if (!baseline) {
-      return true;
+      // Missing baseline means we cannot evaluate this condition.
+      return false;
     }
 
     const baselineValue = baseline.metrics[condition.metric];
 
     if (baselineValue === undefined) {
-      return true;
+      // Missing baseline metric means condition is not satisfied.
+      return false;
     }
 
     // compute delta if numeric

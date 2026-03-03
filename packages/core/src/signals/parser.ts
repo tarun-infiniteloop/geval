@@ -27,6 +27,24 @@ export function parseSignals(data: unknown): SignalCollection {
  * Parse a single signal
  */
 function parseSignal(data: unknown, fallbackIndex: number): Signal {
+  // Allow direct use of approval/rejection artifacts as human_review signals.
+  if (isHumanDecisionArtifact(data)) {
+    return {
+      id: `signal-${fallbackIndex}-${Date.now()}`,
+      type: "human_review",
+      name: `human-${data.decision}`,
+      value: {
+        decision: data.decision,
+        by: data.by,
+        reason: data.reason,
+        timestamp: data.timestamp,
+      },
+      metadata: {
+        source: "geval-human-decision",
+      },
+    };
+  }
+
   // Handle missing ID by adding it before parsing
   let signalData = data;
   if (typeof data === "object" && data !== null) {
@@ -48,6 +66,28 @@ function parseSignal(data: unknown, fallbackIndex: number): Signal {
   }
 
   return result.data;
+}
+
+/**
+ * Detect approve/reject artifacts produced by Geval CLI
+ */
+function isHumanDecisionArtifact(data: unknown): data is {
+  decision: "approved" | "rejected";
+  by: string;
+  reason: string;
+  timestamp: string;
+} {
+  if (typeof data !== "object" || data === null) {
+    return false;
+  }
+
+  const value = data as Record<string, unknown>;
+  return (
+    (value.decision === "approved" || value.decision === "rejected") &&
+    typeof value.by === "string" &&
+    typeof value.reason === "string" &&
+    typeof value.timestamp === "string"
+  );
 }
 
 /**

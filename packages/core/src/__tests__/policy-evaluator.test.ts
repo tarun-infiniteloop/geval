@@ -377,6 +377,50 @@ describe("Policy Evaluator", () => {
       expect(decision.status).toBe("PASS");
     });
 
+    it("does not match blocking previous-baseline rule when baseline is missing", () => {
+      const evalResults: NormalizedEvalResult[] = [
+        {
+          evalName: "quality-metrics",
+          runId: "run-1",
+          metrics: {
+            accuracy: 0.8,
+          },
+        },
+      ];
+
+      const contract = {
+        name: "test-contract",
+        policy: {
+          rules: [
+            {
+              when: {
+                eval: {
+                  metric: "accuracy",
+                  operator: "<",
+                  baseline: "previous",
+                },
+              },
+              then: {
+                action: "block" as const,
+                reason: "Should only block with baseline evidence",
+              },
+            },
+          ],
+        },
+      };
+
+      const decision = evaluatePolicy({
+        contract,
+        evalResults,
+        signals: [],
+        environment: "production",
+        baselines: {},
+      });
+
+      // No baseline means condition is not satisfied, so default pass applies.
+      expect(decision.status).toBe("PASS");
+    });
+
     it("passes when metric missing from baseline", () => {
       const evalResults: NormalizedEvalResult[] = [
         {

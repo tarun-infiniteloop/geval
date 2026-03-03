@@ -211,7 +211,7 @@ export const DecisionSchema = z.discriminatedUnion("status", [
     evaluatedAt: z.string().datetime(),
     contractName: z.string(),
     contractVersion: z.number(),
-    violations: z.array(ViolationSchema).min(1),
+    violations: z.array(ViolationSchema),
     summary: z.string(),
   }),
   z.object({
@@ -219,7 +219,7 @@ export const DecisionSchema = z.discriminatedUnion("status", [
     evaluatedAt: z.string().datetime(),
     contractName: z.string(),
     contractVersion: z.number(),
-    violations: z.array(ViolationSchema).min(1),
+    violations: z.array(ViolationSchema),
     summary: z.string(),
   }),
 ]);

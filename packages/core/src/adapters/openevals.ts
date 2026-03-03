@@ -99,7 +99,11 @@ export class OpenEvalsAdapter implements EvalAdapter {
         metrics["passed_examples"] = data.summary.passed;
       if (data.summary.failed !== undefined)
         metrics["failed_examples"] = data.summary.failed;
-      if (data.summary.total && data.summary.passed && data.summary.total > 0) {
+      if (
+        data.summary.total !== undefined &&
+        data.summary.passed !== undefined &&
+        data.summary.total > 0
+      ) {
         metrics["pass_rate"] = data.summary.passed / data.summary.total;
         metrics["fail_rate"] = 1 - metrics["pass_rate"];
       }
